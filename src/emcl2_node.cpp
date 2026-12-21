@@ -417,15 +417,17 @@ bool EMcl2Node::getOdomPose(double & x, double & y, double & yaw)
 {
 	geometry_msgs::msg::PoseStamped ident;
 	ident.header.frame_id = footprint_frame_id_;
-	ident.header.stamp = rclcpp::Time(0);
+	// odometry at the scan time, not the latest: the scan arrives ~50 ms late and pairing it with the
+	// latest odometry rotates it by (yaw rate x latency) while the robot turns
+	ident.header.stamp = scan_time_stamp_;
 	tf2::toMsg(tf2::Transform::getIdentity(), ident.pose);
 
 	geometry_msgs::msg::PoseStamped odom_pose;
 	try {
-		this->tf_->transform(ident, odom_pose, odom_frame_id_);
+		this->tf_->transform(ident, odom_pose, odom_frame_id_, tf2::durationFromSec(0.1));
 	} catch (tf2::TransformException & e) {
-		RCLCPP_WARN(
-		  get_logger(), "Failed to compute odom pose, skipping scan (%s)", e.what());
+		RCLCPP_WARN_THROTTLE(
+		  get_logger(), *get_clock(), 2000, "Failed to compute odom pose at scan time, skipping scan (%s)", e.what());
 		return false;
 	}
 	x = odom_pose.pose.position.x;
